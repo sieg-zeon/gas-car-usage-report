@@ -108,7 +108,7 @@ function recordCarUsage(user_id: string, user_name: string, time: number) {
     const current_time = new Date();
     const end_time = new Date(current_time.getTime() + time * 3600000);
 
-    const timeRange = `${Utilities.formatDate(current_time, 'JST', 'HH:mm')}-${Utilities.formatDate(end_time, 'JST', 'HH:mm')}`;
+    const timeRange = `${Utilities.formatDate(current_time, 'JST', 'MM/dd HH:mm')}-${Utilities.formatDate(end_time, 'JST', 'MM/dd HH:mm')}`;
 
     const rowData = [
       Utilities.formatDate(current_time, 'JST', 'yyyy/MM/dd HH:mm:ss'),
