@@ -43,12 +43,8 @@ function isValidInput(input: string) {
 
 function createResponseMessage(user_name: string, time: number) {
   const current_time = new Date();
-  let unit = '時間';
-  let times = 3600000;
-  if (time > 12) {
-    unit = '分';
-    times = 60000;
-  }
+  const unit = '時間';
+  const times = 3600000;
   const end_time = new Date(current_time.getTime() + time * times);
   const response_message = `${user_name}さんが\n${formatDate(
     current_time
