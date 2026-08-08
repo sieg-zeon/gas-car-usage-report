@@ -27,8 +27,29 @@ const doPost = (e: GoogleAppsScript.Events.DoPost) => {
   const message_text = event.message.text; // メッセージテキストを取得
   const replyToken = event.replyToken; // 応答トークンの取得
 
-  if (isValidInput(message_text)) {
-    const time = Number(message_text);
+  const text = (message_text || '').trim();
+
+  // 記録修正系コマンド（修正 / 削除 / 追加）を優先的に判定する
+  const correctTime = parseCommandTime(text, '修正');
+  const addTime = parseCommandTime(text, '追加');
+
+  if (correctTime !== null) {
+    correctCarUsage(user_id, user_name, correctTime, replyToken);
+    return;
+  }
+
+  if (isDeleteCommand(text)) {
+    deleteCarUsage(user_id, user_name, replyToken);
+    return;
+  }
+
+  if (addTime !== null) {
+    addCarUsage(user_id, user_name, addTime, replyToken);
+    return;
+  }
+
+  if (isValidInput(text)) {
+    const time = Number(text);
     const response_message = createResponseMessage(user_name, time);
     sendLineMessage(response_message, replyToken);
 
@@ -39,6 +60,20 @@ const doPost = (e: GoogleAppsScript.Events.DoPost) => {
 function isValidInput(input: string) {
   const number = Number(input);
   return !isNaN(number) && number >= 0.1;
+}
+
+// 「修正1」「追加2.5」のようなコマンドから利用時間を取り出す
+// コマンドに一致しない、または時間が不正な場合は null を返す
+function parseCommandTime(text: string, keyword: '修正' | '追加') {
+  const match = text.match(new RegExp('^' + keyword + '(\\d+(?:\\.\\d+)?)$'));
+  if (!match) return null;
+  const time = Number(match[1]);
+  return time >= 0.1 ? time : null;
+}
+
+// 「削除」コマンドかどうかを判定する（メッセージが「削除」と完全一致した場合のみ有効）
+function isDeleteCommand(text: string) {
+  return text === '削除';
 }
 
 function createResponseMessage(user_name: string, time: number) {
@@ -108,7 +143,7 @@ function recordCarUsage(user_id: string, user_name: string, time: number) {
     const current_time = new Date();
     const end_time = new Date(current_time.getTime() + time * 3600000);
 
-    const timeRange = `${Utilities.formatDate(current_time, 'JST', 'MM/dd HH:mm')}-${Utilities.formatDate(end_time, 'JST', 'MM/dd HH:mm')}`;
+    const timeRange = formatTimeRange(current_time, end_time);
 
     const rowData = [
       Utilities.formatDate(current_time, 'JST', 'yyyy/MM/dd HH:mm:ss'),
@@ -121,6 +156,127 @@ function recordCarUsage(user_id: string, user_name: string, time: number) {
     sheet.appendRow(rowData);
   } catch (e) {
     console.error('スプレッドシートへの記録に失敗しました:', e);
+  }
+}
+
+// 利用時間帯（例: 08/08 10:00-08/08 12:00）を生成する
+function formatTimeRange(start: Date, end: Date) {
+  return `${Utilities.formatDate(start, 'JST', 'MM/dd HH:mm')}-${Utilities.formatDate(end, 'JST', 'MM/dd HH:mm')}`;
+}
+
+// 送信者と同じユーザーIDの記録のうち、最も新しい行のインデックスを返す
+// 他者の記録が間にあっても無視し、自分の記録だけを対象にする
+// 見つからない場合は -1 を返す（data の 0 番目はヘッダー行）
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function findLatestOwnRecordIndex(data: any[][], user_id: string) {
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (String(data[i][4]) === String(user_id)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// 「修正N」: 直前の自分の記録を N 時間に修正する
+// 開始時刻（記録時の送信時刻）は固定し、終了時刻のみを変更する
+function correctCarUsage(
+  user_id: string,
+  user_name: string,
+  time: number,
+  replyToken: string
+) {
+  try {
+    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = spreadsheet.getActiveSheet();
+    const data = sheet.getDataRange().getValues();
+
+    const index = findLatestOwnRecordIndex(data, user_id);
+    if (index === -1) {
+      sendLineMessage('修正できる記録が見つかりませんでした。', replyToken);
+      return;
+    }
+
+    const row = data[index];
+    const oldRange = row[3];
+    const oldTime = row[2];
+
+    // 開始時刻は記録時間（送信時刻）を採用し固定する
+    const startTime = new Date(row[0]);
+    const newEndTime = new Date(startTime.getTime() + time * 3600000);
+    const newRange = formatTimeRange(startTime, newEndTime);
+
+    const sheetRow = index + 1;
+    sheet.getRange(sheetRow, 3).setValue(time);
+    sheet.getRange(sheetRow, 4).setValue(newRange);
+
+    const message = `${user_name}さんの${oldRange}(${oldTime}時間)の記録が\n${newRange}(${time}時間)に変更されました。`;
+    sendLineMessage(message, replyToken);
+  } catch (e) {
+    console.error('記録の修正に失敗しました:', e);
+  }
+}
+
+// 「削除」: 直前の自分の記録を削除する
+function deleteCarUsage(
+  user_id: string,
+  user_name: string,
+  replyToken: string
+) {
+  try {
+    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = spreadsheet.getActiveSheet();
+    const data = sheet.getDataRange().getValues();
+
+    const index = findLatestOwnRecordIndex(data, user_id);
+    if (index === -1) {
+      sendLineMessage('削除できる記録が見つかりませんでした。', replyToken);
+      return;
+    }
+
+    const row = data[index];
+    const range = row[3];
+    const time = row[2];
+
+    sheet.deleteRow(index + 1);
+
+    const message = `${user_name}さんの${range}(${time}時間)の記録が削除されました。`;
+    sendLineMessage(message, replyToken);
+  } catch (e) {
+    console.error('記録の削除に失敗しました:', e);
+  }
+}
+
+// 「追加N」: 直前の自分の記録の後に新しい記録を追加する
+// 送信時刻（今）を終了時刻とし、そこから N 時間逆算した時刻を開始時刻にする
+function addCarUsage(
+  user_id: string,
+  user_name: string,
+  time: number,
+  replyToken: string
+) {
+  try {
+    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = spreadsheet.getActiveSheet();
+
+    const endTime = new Date();
+    const startTime = new Date(endTime.getTime() - time * 3600000);
+    const timeRange = formatTimeRange(startTime, endTime);
+
+    // 記録時間は既存記録と同様に利用開始時刻に揃える
+    const rowData = [
+      Utilities.formatDate(startTime, 'JST', 'yyyy/MM/dd HH:mm:ss'),
+      user_name,
+      time,
+      timeRange,
+      user_id,
+    ];
+
+    sheet.appendRow(rowData);
+
+    const message = `${user_name}さんの最新の記録として、\n${timeRange}(${time}時間)の記録が追加されました。`;
+    sendLineMessage(message, replyToken);
+  } catch (e) {
+    console.error('記録の追加に失敗しました:', e);
   }
 }
 
