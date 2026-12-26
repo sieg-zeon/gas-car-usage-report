@@ -2,9 +2,8 @@
   "ignore": [
     ".claspignore",
     ".editorconfig",
-    ".eslintignore",
     ".gitignore",
-    ".prettierignore",
+    "pnpm-lock.yaml",
     "*.txt",
     ".github",
     "CONTRIBUTING",
