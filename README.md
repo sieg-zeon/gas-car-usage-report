@@ -48,14 +48,14 @@ Set the Development ID in the GAS script to PROD_DEPLOYMENT_ID and DEV_DEPLOYMEN
 - Do not load env for the first time
 
 ```shell
-pnpm run deploy:init
-pnpm run deploy:init:prod
+pnpm exec vp run deploy
+pnpm exec vp run deploy:prod
 ```
 
 - Get the deploy_id output during the first deployment
 - Set deploy_id to .env and load it except for the first time
 
 ```shell
-pnpm run deploy
-pnpm run deploy:prod
+pnpm exec vp run deploy
+pnpm exec vp run deploy:prod
 ```

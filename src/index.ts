@@ -451,12 +451,9 @@ function generatePeriodReportMessage(
     else rankEmoji = `${rank}️⃣`;
 
     // 利用時間に応じて絵文字を設定
-    if (time >= 35)
-      usageEmoji = '🚗'; // 35時間以上
-    else if (time >= 20)
-      usageEmoji = '🚙'; // 20時間以上
-    else if (time >= 10)
-      usageEmoji = '🚐'; // 10時間以上
+    if (time >= 35) usageEmoji = '🚗'; // 35時間以上
+    else if (time >= 20) usageEmoji = '🚙'; // 20時間以上
+    else if (time >= 10) usageEmoji = '🚐'; // 10時間以上
     else usageEmoji = '🛵'; // 10時間未満
 
     message += `${rankEmoji} ${userName}さん: ${time}時間 (${percentage}%) ${usageEmoji}\n`;
